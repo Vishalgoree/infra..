@@ -1,0 +1,447 @@
+================================================================================
+                    AI ASSISTANT WITH JIRA TICKETING SYSTEM
+                              PROJECT FLOW
+================================================================================
+
+Project Goal
+------------
+Build an AI Assistant that can:
+1. Authenticate users.
+2. Chat with users using an LLM (OpenAI/OpenRouter).
+3. Store chat history.
+4. Create Jira tickets based on user requests.
+5. Track ticket status.
+6. Display ticket updates to the user.
+
+================================================================================
+                            HIGH LEVEL ARCHITECTURE
+================================================================================
+
+                +--------------------+
+                |      Frontend      |
+                |  React / HTML UI   |
+                +----------+---------+
+                           |
+                           |
+                    REST API Request
+                           |
+                           ▼
+                +--------------------+
+                | FastAPI Backend     |
+                +----------+---------+
+                           |
+          ----------------------------------------
+          |            |            |            |
+          ▼            ▼            ▼            ▼
+ Authentication   Database     LLM Service   Jira Service
+     (JWT)      (PostgreSQL) (OpenAI API)    (Jira API)
+
+================================================================================
+                           USER LOGIN FLOW
+================================================================================
+
+User
+  |
+  ▼
+Login Page
+  |
+  ▼
+POST /login
+  |
+  ▼
+Backend validates credentials
+  |
+  ├── Invalid Password
+  |        |
+  |        ▼
+  |   Return Error
+  |
+  └── Valid Password
+           |
+           ▼
+Generate JWT Token
+           |
+           ▼
+Return Token
+           |
+           ▼
+Frontend stores JWT
+           |
+           ▼
+User Logged In
+
+================================================================================
+                         USER REGISTRATION FLOW
+================================================================================
+
+User
+  |
+  ▼
+Register Page
+  |
+  ▼
+POST /register
+  |
+  ▼
+Validate Input
+  |
+  ▼
+Hash Password (bcrypt)
+  |
+  ▼
+Save User in Database
+  |
+  ▼
+Return Success
+
+================================================================================
+                            CHAT FLOW
+================================================================================
+
+User
+  |
+  ▼
+Types Message
+  |
+  ▼
+POST /chat
+  |
+  ▼
+Verify JWT Token
+  |
+  ▼
+Store User Message
+(Database)
+  |
+  ▼
+Send Message to OpenAI/OpenRouter
+  |
+  ▼
+Receive AI Response
+  |
+  ▼
+Store AI Response
+(Database)
+  |
+  ▼
+Return Response
+  |
+  ▼
+Frontend Displays Reply
+
+================================================================================
+                      AI DECISION MAKING FLOW
+================================================================================
+
+AI receives user message
+          |
+          ▼
+Analyze User Intent
+          |
+          ├──────────────► Normal Conversation
+          |                    |
+          |                    ▼
+          |             Generate AI Response
+          |
+          └──────────────► Ticket Request
+                               |
+                               ▼
+                     Extract Ticket Details
+                               |
+                               ▼
+                      Send Data to Jira Service
+
+================================================================================
+                         JIRA TICKET FLOW
+================================================================================
+
+AI identifies a ticket request
+          |
+          ▼
+Generate
+- Title
+- Description
+- Priority
+- Category
+          |
+          ▼
+POST Request to Jira API
+          |
+          ▼
+Jira Creates Ticket
+          |
+          ▼
+Receive Ticket ID
+          |
+          ▼
+Store Ticket Mapping in Database
+          |
+          ▼
+Return Ticket Information
+          |
+          ▼
+Frontend Shows
+
+Ticket Created
+Ticket Number
+Current Status
+
+================================================================================
+                     CHECK TICKET STATUS FLOW
+================================================================================
+
+User clicks
+"Check Status"
+          |
+          ▼
+GET /ticket/{id}
+          |
+          ▼
+Backend
+          |
+          ▼
+Call Jira API
+          |
+          ▼
+Receive Latest Status
+          |
+          ▼
+Update Local Database
+          |
+          ▼
+Return Status
+          |
+          ▼
+Frontend Updates Screen
+
+================================================================================
+                     DATABASE FLOW
+================================================================================
+
+User Registers
+      |
+      ▼
+Users Table
+
+-----------------------------------------
+
+User Starts New Chat
+      |
+      ▼
+Chats Table
+
+-----------------------------------------
+
+Every Message
+      |
+      ▼
+Messages Table
+
+-----------------------------------------
+
+Ticket Created
+      |
+      ▼
+Tickets Table
+
+================================================================================
+                          DATABASE TABLES
+================================================================================
+
+Users
+-----
+id
+name
+email
+password
+created_at
+
+-----------------------------------------
+
+Chats
+-----
+id
+user_id
+title
+created_at
+
+-----------------------------------------
+
+Messages
+--------
+id
+chat_id
+sender
+message
+timestamp
+
+-----------------------------------------
+
+Tickets
+-------
+id
+user_id
+chat_id
+jira_ticket_id
+title
+description
+status
+priority
+assigned_to
+created_at
+updated_at
+
+================================================================================
+                          BACKEND STRUCTURE
+================================================================================
+
+backend/
+
+app/
+
+    auth/
+        jwt.py
+        password.py
+
+    database/
+        database.py
+
+    models/
+        user.py
+        chat.py
+        message.py
+        ticket.py
+
+    schemas/
+        user.py
+        chat.py
+        ticket.py
+
+    routes/
+        auth.py
+        chat.py
+        ticket.py
+
+    services/
+        llm_service.py
+        jira_service.py
+
+    main.py
+
+================================================================================
+                           API FLOW
+================================================================================
+
+POST /register
+        |
+        ▼
+Create User
+
+-----------------------------------------
+
+POST /login
+        |
+        ▼
+Generate JWT
+
+-----------------------------------------
+
+POST /chat
+        |
+        ▼
+Save User Message
+        |
+        ▼
+LLM Response
+        |
+        ▼
+Save AI Message
+
+-----------------------------------------
+
+POST /ticket
+        |
+        ▼
+Create Jira Ticket
+
+-----------------------------------------
+
+GET /ticket/{id}
+        |
+        ▼
+Fetch Status from Jira
+
+-----------------------------------------
+
+GET /chats
+        |
+        ▼
+Return Chat History
+
+================================================================================
+                           COMPLETE FLOW
+================================================================================
+
+User Opens Web App
+          |
+          ▼
+Login/Register
+          |
+          ▼
+Authentication
+          |
+          ▼
+JWT Generated
+          |
+          ▼
+Chat Screen
+          |
+          ▼
+User Sends Message
+          |
+          ▼
+Backend Receives Request
+          |
+          ▼
+Store User Message
+          |
+          ▼
+Send Message to OpenAI/OpenRouter
+          |
+          ▼
+Receive AI Response
+          |
+          ▼
+Store AI Response
+          |
+          ▼
+Determine Intent
+          |
+          ├────────► Normal Chat
+          |               |
+          |               ▼
+          |        Return AI Response
+          |
+          └────────► Ticket Request
+                          |
+                          ▼
+                   Create Jira Ticket
+                          |
+                          ▼
+                  Store Ticket Mapping
+                          |
+                          ▼
+                 Return Ticket Number
+                          |
+                          ▼
+                User Checks Ticket Status
+                          |
+                          ▼
+                  Backend Calls Jira API
+                          |
+                          ▼
+                  Latest Status Returned
+                          |
+                          ▼
+                  Frontend Displays Status
+

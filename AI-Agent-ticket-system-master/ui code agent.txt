@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Agent — Ticketing Assistant</title>
+<style>
+  :root {
+    --bg: #212121;
+    --bg-sidebar: #171717;
+    --bg-composer: #2f2f2f;
+    --bg-panel: #1a1a1a;
+    --text: #ececec;
+    --text-dim: #9b9b9b;
+    --border: #2a2a2a;
+    --accent: #ffffff;
+    --bubble-user: #2f2f2f;
+    --radius: 18px;
+    --green: #10a37f;
+    --yellow: #f59e0b;
+    --red: #ef4444;
+    --blue: #3b82f6;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%; margin: 0;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  #app { display: flex; height: 100vh; overflow: hidden; }
+</style>
+<style>
+/* ═══ SIDEBAR ═══════════════════════════════════════════════════════════ */
+#sidebar {
+  width: 260px; flex-shrink: 0;
+  background: var(--bg-sidebar);
+  display: flex; flex-direction: column;
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+}
+.sidebar-top { padding: 10px 8px 6px; display: flex; flex-direction: column; gap: 6px; }
+
+.new-chat-btn {
+  display: flex; align-items: center; gap: 8px;
+  color: var(--text); background: transparent;
+  border: 1px solid #383838; border-radius: 12px;
+  padding: 10px 12px; font-size: 14px; cursor: pointer; width: 100%;
+}
+.new-chat-btn:hover { background: #2a2a2a; }
+
+/* tab strip */
+.tab-strip {
+  display: flex; gap: 2px;
+  background: #1f1f1f; border-radius: 10px; padding: 3px;
+}
+.tab-btn {
+  flex: 1; padding: 6px 4px; font-size: 12px; font-weight: 500;
+  border: none; border-radius: 8px; cursor: pointer;
+  background: transparent; color: var(--text-dim); transition: all .15s;
+}
+.tab-btn.active { background: #2f2f2f; color: var(--text); }
+
+/* pane shared */
+.sidebar-pane { flex: 1; overflow-y: auto; display: none; flex-direction: column; }
+.sidebar-pane.visible { display: flex; }
+
+/* history list */
+.hist-group-label {
+  font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--text-dim); padding: 10px 12px 4px;
+}
+.hist-item {
+  padding: 9px 12px; cursor: pointer; border-radius: 8px; margin: 0 4px 2px;
+  transition: background .12s;
+}
+.hist-item:hover { background: #252525; }
+.hist-item .hi-user {
+  font-size: 13px; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hist-item .hi-ai {
+  font-size: 12px; color: var(--text-dim); margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hist-item .hi-time { font-size: 11px; color: #555; margin-top: 2px; }
+
+/* ticket list */
+.ticket-item {
+  padding: 9px 12px; border-radius: 8px; margin: 0 4px 2px;
+  cursor: pointer; transition: background .12s;
+}
+.ticket-item:hover { background: #252525; }
+.ticket-item .t-title {
+  font-size: 13px; color: var(--text); font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ticket-item .t-meta { font-size: 11px; color: var(--text-dim); margin-top: 3px;
+  display: flex; gap: 6px; align-items: center; }
+
+.badge {
+  display: inline-block; padding: 2px 7px; border-radius: 20px;
+  font-size: 11px; font-weight: 600; text-transform: capitalize;
+}
+.badge.pending  { background: #78350f33; color: var(--yellow); }
+.badge.approved { background: #065f4633; color: var(--green); }
+.badge.rejected { background: #7f1d1d33; color: var(--red); }
+.badge.high     { background: #7f1d1d22; color: #fca5a5; }
+.badge.medium   { background: #78350f22; color: #fcd34d; }
+.badge.low      { background: #065f4622; color: #6ee7b7; }
+.badge.critical { background: #4c0519aa; color: #fda4af; }
+
+.sidebar-footer {
+  font-size: 12px; color: var(--text-dim);
+  padding: 10px 12px; border-top: 1px solid var(--border);
+}
+.status-dot {
+  display: inline-block; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--green); margin-right: 5px; vertical-align: middle;
+}
+</style>
+<style>
+/* ═══ MAIN COLUMN ═══════════════════════════════════════════════════════ */
+#main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
+
+#topbar {
+  height: 52px; flex-shrink: 0;
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 16px; font-size: 15px; font-weight: 600;
+  border-bottom: 1px solid var(--border);
+}
+.model-tag {
+  font-size: 12px; font-weight: 400; color: var(--text-dim);
+  background: #2a2a2a; padding: 3px 10px; border-radius: 20px;
+}
+.topbar-btn {
+  background: #2a2a2a; border: 1px solid #3a3a3a; color: var(--text-dim);
+  border-radius: 20px; padding: 5px 14px; font-size: 12px;
+  cursor: pointer; transition: background .15s;
+}
+.topbar-btn:hover { background: #333; color: var(--text); }
+
+#scroll-area { flex: 1; overflow-y: auto; }
+#messages {
+  max-width: 760px; margin: 0 auto;
+  padding: 24px 16px 140px;
+  display: flex; flex-direction: column; gap: 24px;
+}
+
+/* empty state */
+#empty-state {
+  flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  text-align: center; padding: 40px 24px; gap: 16px;
+}
+#empty-state h1 { font-size: 26px; font-weight: 600; margin: 0; }
+#empty-state p  { font-size: 14px; color: var(--text-dim); margin: 0; max-width: 380px; }
+.suggestion-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+.chip {
+  background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 20px;
+  padding: 8px 16px; font-size: 13px; color: var(--text-dim);
+  cursor: pointer; transition: background .15s, color .15s;
+}
+.chip:hover { background: #333; color: var(--text); }
+
+/* messages */
+.msg-row { display: flex; gap: 14px; align-items: flex-start; }
+.msg-row.user { justify-content: flex-end; }
+.avatar {
+  width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700;
+  background: var(--green); color: white;
+}
+.bubble-wrap { max-width: 90%; display: flex; flex-direction: column; gap: 8px; }
+.msg-row.user .bubble {
+  background: var(--bubble-user); padding: 10px 16px; border-radius: var(--radius);
+}
+.msg-row.assistant .bubble { padding: 4px 0; }
+.bubble { font-size: 15px; line-height: 1.65; white-space: pre-wrap; word-wrap: break-word; }
+.bubble p { margin: 0 0 10px; }
+.bubble p:last-child { margin-bottom: 0; }
+.bubble strong { color: var(--text); }
+.bubble code {
+  background: #2a2a2a; padding: 1px 6px;
+  border-radius: 5px; font-family: "SF Mono", Menlo, monospace; font-size: 13px;
+}
+
+/* streaming cursor */
+.cursor {
+  display: inline-block; width: 2px; height: 1em;
+  background: var(--text-dim); vertical-align: text-bottom;
+  animation: blink .7s step-end infinite; margin-left: 1px;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+/* ticket card */
+.ticket-card {
+  background: #1e1e1e; border: 1px solid #333; border-radius: 14px;
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;
+}
+.tc-header { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+.tc-row { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text-dim); flex-wrap: wrap; }
+.tc-row span { color: var(--text); }
+.tc-actions { display: flex; gap: 8px; margin-top: 4px; }
+.tc-btn {
+  padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 500;
+  border: 1px solid #3a3a3a; background: #2a2a2a; color: var(--text);
+  cursor: pointer; transition: background .15s;
+}
+.tc-btn:hover { background: #333; }
+.tc-btn.primary { background: var(--green); border-color: var(--green); color: white; }
+.tc-btn.primary:hover { background: #0d8f6e; }
+
+/* typing dots */
+.typing-dots { display: flex; gap: 4px; padding: 8px 0; }
+.typing-dots span {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--text-dim); animation: bounce 1.2s infinite ease-in-out;
+}
+.typing-dots span:nth-child(2) { animation-delay: .15s; }
+.typing-dots span:nth-child(3) { animation-delay: .3s; }
+@keyframes bounce {
+  0%,60%,100% { transform: translateY(0); opacity: .4; }
+  30%          { transform: translateY(-4px); opacity: 1; }
+}
+.error-text { color: #f87171; font-size: 13px; margin-top: 6px; }
+</style>
+<style>
+/* ═══ STATUS PANEL (slide-in) ═══════════════════════════════════════════ */
+#status-panel {
+  position: absolute; top: 52px; right: 0; bottom: 0; width: 340px;
+  background: var(--bg-panel); border-left: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  transform: translateX(100%); transition: transform .25s ease; z-index: 10;
+}
+#status-panel.open { transform: translateX(0); }
+.panel-header {
+  padding: 16px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.panel-header h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.close-btn {
+  background: none; border: none; color: var(--text-dim);
+  font-size: 20px; cursor: pointer; line-height: 1;
+  padding: 2px 6px; border-radius: 6px;
+}
+.close-btn:hover { background: #2a2a2a; color: var(--text); }
+#status-panel-body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+
+.sp-field { display: flex; flex-direction: column; gap: 4px; }
+.sp-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-dim); }
+.sp-value { font-size: 14px; color: var(--text); }
+.sp-ai-box { background: #252525; border-radius: 10px; padding: 12px; font-size: 13px; line-height: 1.6; color: var(--text-dim); }
+.sp-divider { height: 1px; background: var(--border); }
+
+/* ═══ COMPOSER ══════════════════════════════════════════════════════════ */
+#composer-area {
+  flex-shrink: 0; padding: 12px 16px 20px;
+  background: linear-gradient(to top, var(--bg) 60%, transparent);
+}
+#composer {
+  max-width: 760px; margin: 0 auto;
+  background: var(--bg-composer); border-radius: 26px;
+  padding: 10px 10px 10px 20px;
+  display: flex; align-items: flex-end; gap: 8px; border: 1px solid #3a3a3a;
+}
+#composer textarea {
+  flex: 1; background: transparent; border: none; outline: none; resize: none;
+  color: var(--text); font-size: 15px; font-family: inherit;
+  line-height: 1.5; max-height: 200px; padding: 8px 0;
+}
+#composer textarea::placeholder { color: var(--text-dim); }
+#send-btn {
+  width: 36px; height: 36px; border-radius: 50%; border: none;
+  background: var(--accent); color: #000; flex-shrink: 0;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  transition: background .15s;
+}
+#send-btn:disabled { background: #4d4d4d; color: #8a8a8a; cursor: not-allowed; }
+.disclaimer { text-align: center; font-size: 12px; color: var(--text-dim); padding-top: 8px; }
+
+/* scrollbars */
+#scroll-area::-webkit-scrollbar,
+.sidebar-pane::-webkit-scrollbar,
+#status-panel-body::-webkit-scrollbar { width: 6px; }
+#scroll-area::-webkit-scrollbar-thumb,
+.sidebar-pane::-webkit-scrollbar-thumb,
+#status-panel-body::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 4px; }
+
+@media (max-width: 700px) {
+  #sidebar { display: none; }
+  #status-panel { width: 100%; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ══════════════ SIDEBAR ══════════════ -->
+  <div id="sidebar">
+    <div class="sidebar-top">
+      <button class="new-chat-btn" onclick="startNewChat()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+          <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+        </svg>
+        New chat
+      </button>
+      <div class="tab-strip">
+        <button class="tab-btn active" id="tab-history" onclick="switchTab('history')">History</button>
+        <button class="tab-btn"        id="tab-tickets" onclick="switchTab('tickets')">Tickets</button>
+      </div>
+    </div>
+
+    <!-- history pane -->
+    <div class="sidebar-pane visible" id="pane-history">
+      <div id="history-list"></div>
+    </div>
+
+    <!-- tickets pane -->
+    <div class="sidebar-pane" id="pane-tickets">
+      <div id="ticket-list"></div>
+    </div>
+
+    <div class="sidebar-footer">
+      <span class="status-dot"></span>Connected to backend
+    </div>
+  </div>
+
+  <!-- ══════════════ MAIN ══════════════ -->
+  <div id="main">
+    <div id="topbar">
+      AI Ticketing Assistant
+      <span class="model-tag">GPT-3.5</span>
+      <button class="topbar-btn" style="margin-left:auto" onclick="openTicketPanel()">🎫 Ticket status</button>
+    </div>
+
+    <div id="scroll-area">
+      <div id="empty-state">
+        <h1>How can I help you today?</h1>
+        <p>I can answer questions or create Jira tickets automatically when you need one.</p>
+        <div class="suggestion-row">
+          <div class="chip" onclick="fillAndSend('I need to report a bug in the login page')">🐛 Report a bug</div>
+          <div class="chip" onclick="fillAndSend('Request a new feature: dark mode')">✨ Feature request</div>
+          <div class="chip" onclick="fillAndSend('My account is locked, I cannot log in')">🔑 Account issue</div>
+          <div class="chip" onclick="fillAndSend('Check status of ticket #1')">📋 Check ticket</div>
+        </div>
+      </div>
+      <div id="messages" style="display:none;"></div>
+    </div>
+
+    <div id="composer-area">
+      <div id="composer">
+        <textarea id="input" placeholder="Message…" rows="1"
+          onkeydown="handleKeydown(event)" oninput="autoGrow(this)"></textarea>
+        <button id="send-btn" onclick="sendMessage()" aria-label="Send">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <path d="M12 19V5M12 5L6 11M12 5L18 11"
+              stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="disclaimer">Responses may be inaccurate. Tickets are created in Jira automatically.</div>
+    </div>
+
+    <!-- slide-in ticket status panel -->
+    <div id="status-panel">
+      <div class="panel-header">
+        <h3>Ticket Details</h3>
+        <button class="close-btn" onclick="closeTicketPanel()">✕</button>
+      </div>
+      <div id="status-panel-body">
+        <p style="color:var(--text-dim);font-size:13px;">Click "Check status" on a ticket card or pick a ticket from the sidebar.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  CONFIG
+// ════════════════════════════════════════════════════════
+const API_BASE     = "http://localhost:8000";
+const STREAM_URL   = `${API_BASE}/chat/stream`;
+const HISTORY_URL  = `${API_BASE}/chat/history?limit=100`;
+const TICKET_URL   = (id) => `${API_BASE}/ticket/${id}`;
+const TICKETS_URL  = `${API_BASE}/ticket?limit=30`;
+const REFRESH_URL  = (id) => `${API_BASE}/ticket/${id}/refresh`;
+
+// ════════════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════════════
+let isStreaming = false;
+
+const messagesEl  = document.getElementById('messages');
+const emptyState  = document.getElementById('empty-state');
+const scrollArea  = document.getElementById('scroll-area');
+const inputEl     = document.getElementById('input');
+const sendBtn     = document.getElementById('send-btn');
+
+// ════════════════════════════════════════════════════════
+//  UTILS
+// ════════════════════════════════════════════════════════
+function autoGrow(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 200) + 'px';
+}
+
+function handleKeydown(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+
+function escapeHtml(str = '') {
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+function renderMarkdown(raw = '') {
+  // Strip ticket meta lines appended by non-streaming path
+  const cleaned = raw
+    .replace(/^Ticket ID:.*$/m, '')
+    .replace(/^Jira Ticket:.*$/m, '')
+    .replace(/^Status:.*$/m, '')
+    .replace(/^You can check your ticket.*$/m, '')
+    .trim();
+
+  return escapeHtml(cleaned)
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .split(/\n\n+/)
+    .map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`)
+    .join('');
+}
+
+function relativeTime(iso) {
+  const diff = Date.now() - new Date(iso).getTime();
+  const m = Math.floor(diff / 60000);
+  if (m < 1)  return 'just now';
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+function scrollToBottom() { scrollArea.scrollTop = scrollArea.scrollHeight; }
+
+function setSending(v) {
+  isStreaming = v;
+  sendBtn.disabled = v;
+  inputEl.disabled = v;
+}
+
+function showMessages() {
+  if (messagesEl.style.display === 'none') {
+    messagesEl.style.display = 'flex';
+    emptyState.style.display = 'none';
+  }
+}
+
+function fillAndSend(text) {
+  inputEl.value = text;
+  autoGrow(inputEl);
+  sendMessage();
+}
+</script>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  MESSAGE RENDERING
+// ════════════════════════════════════════════════════════
+function addUserMessage(text) {
+  showMessages();
+  const row = document.createElement('div');
+  row.className = 'msg-row user';
+  row.innerHTML = `
+    <div class="bubble-wrap">
+      <div class="bubble">${renderMarkdown(text)}</div>
+    </div>`;
+  messagesEl.appendChild(row);
+  scrollToBottom();
+}
+
+/**
+ * Creates an assistant message row with an empty bubble + blinking cursor.
+ * Returns { bubbleEl, wrapEl, rowEl } so the streaming handler can append tokens.
+ */
+function addAssistantPlaceholder() {
+  showMessages();
+  const row = document.createElement('div');
+  row.className = 'msg-row assistant';
+  row.innerHTML = `
+    <div class="avatar">AI</div>
+    <div class="bubble-wrap">
+      <div class="bubble"><span class="cursor"></span></div>
+    </div>`;
+  messagesEl.appendChild(row);
+  scrollToBottom();
+  const bubbleEl = row.querySelector('.bubble');
+  const wrapEl   = row.querySelector('.bubble-wrap');
+  return { bubbleEl, wrapEl, rowEl: row };
+}
+
+function appendToken(bubbleEl, token) {
+  // Remove cursor, append raw token as text, re-add cursor
+  const cursor = bubbleEl.querySelector('.cursor');
+  if (cursor) cursor.remove();
+  // Append as a text node to avoid XSS from streaming content
+  bubbleEl.appendChild(document.createTextNode(token));
+  bubbleEl.appendChild(Object.assign(document.createElement('span'), { className: 'cursor' }));
+  scrollToBottom();
+}
+
+function finaliseAssistantBubble(bubbleEl, fullText) {
+  // Replace raw text node content with properly rendered markdown
+  bubbleEl.innerHTML = renderMarkdown(fullText);
+}
+
+function appendTicketCard(wrapEl, t) {
+  const sc = (t.status   || 'pending').toLowerCase();
+  const pc = (t.priority || 'medium').toLowerCase();
+  const card = document.createElement('div');
+  card.className = 'ticket-card';
+  card.innerHTML = `
+    <div class="tc-header">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+        <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2
+          M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
+          stroke="var(--green)" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+      Ticket Created
+    </div>
+    <div class="tc-row">
+      <span>ID:</span><span>#${t.ticket_id}</span>
+      &nbsp;·&nbsp;
+      <span>Jira:</span><span>${escapeHtml(t.jira_ticket_id)}</span>
+    </div>
+    <div class="tc-row">
+      <span class="badge ${sc}">${sc}</span>
+      <span class="badge ${pc}">${pc} priority</span>
+    </div>
+    <div class="tc-actions">
+      <button class="tc-btn primary" onclick="viewTicket(${t.ticket_id})">Check status</button>
+      <button class="tc-btn" onclick="refreshAndView(${t.ticket_id})">↻ Refresh</button>
+    </div>`;
+  wrapEl.appendChild(card);
+  scrollToBottom();
+}
+
+function addErrorRow(message) {
+  showMessages();
+  const row = document.createElement('div');
+  row.className = 'msg-row assistant';
+  row.innerHTML = `
+    <div class="avatar">AI</div>
+    <div class="bubble-wrap">
+      <div class="bubble" style="color:#f87171">${escapeHtml(message)}</div>
+    </div>`;
+  messagesEl.appendChild(row);
+  scrollToBottom();
+}
+</script>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  STREAMING SEND
+// ════════════════════════════════════════════════════════
+async function sendMessage() {
+  const text = inputEl.value.trim();
+  if (!text || isStreaming) return;
+
+  inputEl.value = '';
+  autoGrow(inputEl);
+  setSending(true);
+
+  addUserMessage(text);
+  const { bubbleEl, wrapEl } = addAssistantPlaceholder();
+  let fullText = '';
+
+  try {
+    const res = await fetch(STREAM_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text }),
+    });
+
+    if (!res.ok) throw new Error(`Server error ${res.status}`);
+
+    const reader  = res.body.getReader();
+    const decoder = new TextDecoder();
+    let   buffer  = '';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+
+      // SSE frames are separated by \n\n
+      const frames = buffer.split('\n\n');
+      buffer = frames.pop(); // last item may be incomplete
+
+      for (const frame of frames) {
+        if (!frame.trim()) continue;
+
+        // Parse "event: X\ndata: Y" or just "data: Y"
+        const lines     = frame.split('\n');
+        let   eventType = 'token';
+        let   dataStr   = '';
+
+        for (const line of lines) {
+          if (line.startsWith('event: ')) eventType = line.slice(7).trim();
+          if (line.startsWith('data: '))  dataStr   = line.slice(6);
+        }
+
+        // Unescape newlines we encoded server-side
+        const data = dataStr.replace(/\\n/g, '\n');
+
+        if (eventType === 'token') {
+          fullText += data;
+          appendToken(bubbleEl, data);
+
+        } else if (eventType === 'ticket') {
+          finaliseAssistantBubble(bubbleEl, fullText);
+          const meta = JSON.parse(data);
+          appendTicketCard(wrapEl, meta);
+          loadSidebarTickets();
+
+        } else if (eventType === 'error') {
+          finaliseAssistantBubble(bubbleEl, '');
+          bubbleEl.innerHTML = `<span style="color:#f87171">${escapeHtml(data)}</span>`;
+
+        } else if (eventType === 'done') {
+          finaliseAssistantBubble(bubbleEl, fullText);
+          loadChatHistory(); // refresh history sidebar
+        }
+      }
+    }
+
+    // Ensure cursor is gone if stream ended without done event
+    finaliseAssistantBubble(bubbleEl, fullText);
+    loadChatHistory();
+
+  } catch (err) {
+    finaliseAssistantBubble(bubbleEl, fullText || '');
+    if (!fullText) {
+      bubbleEl.innerHTML = `<span style="color:#f87171">Could not reach the backend — is the server running?<br><small>${escapeHtml(err.message)}</small></span>`;
+    }
+  } finally {
+    setSending(false);
+    inputEl.focus();
+  }
+}
+
+function startNewChat() {
+  messagesEl.innerHTML = '';
+  messagesEl.style.display = 'none';
+  emptyState.style.display  = 'flex';
+  inputEl.value = '';
+  autoGrow(inputEl);
+  closeTicketPanel();
+}
+</script>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  SIDEBAR — TABS
+// ════════════════════════════════════════════════════════
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.sidebar-pane').forEach(p => p.classList.remove('visible'));
+  document.getElementById(`tab-${name}`).classList.add('active');
+  document.getElementById(`pane-${name}`).classList.add('visible');
+  if (name === 'tickets') loadSidebarTickets();
+}
+
+// ════════════════════════════════════════════════════════
+//  SIDEBAR — CHAT HISTORY
+// ════════════════════════════════════════════════════════
+async function loadChatHistory() {
+  const listEl = document.getElementById('history-list');
+  try {
+    const res = await fetch(HISTORY_URL);
+    if (!res.ok) return;
+    const messages = await res.json(); // oldest-first from backend
+
+    if (!messages.length) {
+      listEl.innerHTML = `<div style="font-size:12px;color:var(--text-dim);padding:12px">No conversation history yet.</div>`;
+      return;
+    }
+
+    // Group by date
+    const groups = {};
+    messages.forEach(msg => {
+      const day = new Date(msg.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      if (!groups[day]) groups[day] = [];
+      groups[day].push(msg);
+    });
+
+    listEl.innerHTML = '';
+    // Show most-recent group first
+    Object.entries(groups).reverse().forEach(([day, msgs]) => {
+      const label = document.createElement('div');
+      label.className = 'hist-group-label';
+      label.textContent = day;
+      listEl.appendChild(label);
+
+      // Within each day also show newest first
+      [...msgs].reverse().forEach(msg => {
+        const item = document.createElement('div');
+        item.className = 'hist-item';
+        item.onclick = () => loadHistoryMessage(msg);
+        item.innerHTML = `
+          <div class="hi-user">${escapeHtml(msg.user_message)}</div>
+          <div class="hi-ai">${escapeHtml(msg.ai_response || '')}</div>
+          <div class="hi-time">${relativeTime(msg.created_at)}${msg.ticket_id ? ` · 🎫 #${msg.ticket_id}` : ''}</div>`;
+        listEl.appendChild(item);
+      });
+    });
+  } catch (_) {
+    listEl.innerHTML = `<div style="font-size:12px;color:var(--text-dim);padding:12px">Could not load history.</div>`;
+  }
+}
+
+function loadHistoryMessage(msg) {
+  // Replay a single history entry into the chat view
+  showMessages();
+  // Clear first so it's clear this is a history replay
+  messagesEl.innerHTML = '';
+  addUserMessage(msg.user_message);
+
+  const row = document.createElement('div');
+  row.className = 'msg-row assistant';
+  row.innerHTML = `
+    <div class="avatar">AI</div>
+    <div class="bubble-wrap" id="hist-wrap">
+      <div class="bubble">${renderMarkdown(msg.ai_response || '')}</div>
+    </div>`;
+  messagesEl.appendChild(row);
+
+  if (msg.ticket_id) {
+    const wrapEl = row.querySelector('#hist-wrap');
+    appendTicketCard(wrapEl, {
+      ticket_id: msg.ticket_id,
+      jira_ticket_id: '…',
+      status: 'pending',
+      priority: 'medium',
+    });
+  }
+  scrollToBottom();
+}
+
+// ════════════════════════════════════════════════════════
+//  SIDEBAR — TICKETS
+// ════════════════════════════════════════════════════════
+async function loadSidebarTickets() {
+  const listEl = document.getElementById('ticket-list');
+  try {
+    const res = await fetch(TICKETS_URL);
+    if (!res.ok) return;
+    const tickets = await res.json();
+
+    if (!tickets.length) {
+      listEl.innerHTML = `<div style="font-size:12px;color:var(--text-dim);padding:12px">No tickets yet.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = '';
+    tickets.forEach(t => {
+      const sc = (t.status || '').toLowerCase();
+      const item = document.createElement('div');
+      item.className = 'ticket-item';
+      item.onclick = () => viewTicket(t.ticket_id);
+      item.innerHTML = `
+        <div class="t-title">${escapeHtml(t.title)}</div>
+        <div class="t-meta">
+          <span class="badge ${sc}">${sc}</span>
+          <span>${escapeHtml(t.jira_ticket_id)}</span>
+          <span style="margin-left:auto">${relativeTime(t.created_at)}</span>
+        </div>`;
+      listEl.appendChild(item);
+    });
+  } catch (_) { /* non-critical */ }
+}
+</script>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  TICKET STATUS PANEL
+// ════════════════════════════════════════════════════════
+const statusPanel = document.getElementById('status-panel');
+const panelBody   = document.getElementById('status-panel-body');
+
+function openTicketPanel() {
+  statusPanel.classList.add('open');
+  loadSidebarTickets();
+  switchTab('tickets');
+}
+function closeTicketPanel() { statusPanel.classList.remove('open'); }
+
+async function viewTicket(ticketId) {
+  statusPanel.classList.add('open');
+  panelBody.innerHTML = `
+    <div class="typing-dots" style="padding:16px 0">
+      <span></span><span></span><span></span>
+    </div>`;
+
+  try {
+    const res = await fetch(TICKET_URL(ticketId));
+    if (!res.ok) throw new Error(`Status ${res.status}`);
+    renderTicketPanel(await res.json());
+  } catch (err) {
+    panelBody.innerHTML = `<div class="error-text">Failed to load ticket: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function renderTicketPanel(t) {
+  const sc = (t.status   || '').toLowerCase();
+  const pc = (t.priority || '').toLowerCase();
+  panelBody.innerHTML = `
+    <div class="sp-field">
+      <div class="sp-label">Ticket</div>
+      <div class="sp-value">#${t.ticket_id}
+        <span style="color:var(--text-dim)"> · ${escapeHtml(t.jira_ticket_id)}</span>
+      </div>
+    </div>
+    <div class="sp-field">
+      <div class="sp-label">Title</div>
+      <div class="sp-value">${escapeHtml(t.title)}</div>
+    </div>
+    <div class="sp-field">
+      <div class="sp-label">Status &amp; Priority</div>
+      <div class="sp-value" style="display:flex;gap:6px;flex-wrap:wrap">
+        <span class="badge ${sc}">${sc}</span>
+        <span class="badge ${pc}">${pc}</span>
+        ${t.category ? `<span class="badge" style="background:#1e293b;color:#93c5fd">${escapeHtml(t.category)}</span>` : ''}
+      </div>
+    </div>
+    <div class="sp-divider"></div>
+    <div class="sp-field">
+      <div class="sp-label">Description</div>
+      <div class="sp-value" style="font-size:13px;color:var(--text-dim)">${escapeHtml(t.description)}</div>
+    </div>
+    <div class="sp-divider"></div>
+    <div class="sp-field">
+      <div class="sp-label">AI Update</div>
+      <div class="sp-ai-box">${escapeHtml(t.ai_response)}</div>
+    </div>
+    <div class="sp-field" style="flex-direction:row;gap:8px">
+      <button class="tc-btn primary" onclick="refreshAndView(${t.ticket_id})">↻ Refresh from Jira</button>
+    </div>
+    <div class="sp-field">
+      <div class="sp-label">Created</div>
+      <div class="sp-value" style="font-size:12px;color:var(--text-dim)">
+        ${new Date(t.created_at).toLocaleString()}</div>
+    </div>`;
+}
+
+async function refreshAndView(ticketId) {
+  panelBody.innerHTML = `
+    <div class="typing-dots" style="padding:16px 0">
+      <span></span><span></span><span></span>
+    </div>`;
+  try {
+    const res = await fetch(REFRESH_URL(ticketId), { method: 'PUT' });
+    if (!res.ok) throw new Error(`Status ${res.status}`);
+    await viewTicket(ticketId);
+    loadSidebarTickets();
+  } catch (err) {
+    panelBody.innerHTML = `<div class="error-text">Refresh failed: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+// ════════════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════════════
+loadChatHistory();
+loadSidebarTickets();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Agent — Ticketing Assistant</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap');
+
+:root {
+  --paper: #eef0f2;
+  --paper-raised: #ffffff;
+  --ink: #15161a;
+  --ink-soft: #52565f;
+  --ink-faint: #8b8f98;
+  --line: #15161a;
+  --hair: #d4d7dc;
+  --stamp: #c0362c;
+  --stamp-soft: #f4d9d6;
+  --ok: #1f7a4d;
+  --ok-soft: #dcefe3;
+  --warn: #b8790f;
+  --warn-soft: #f5e6cc;
+  --bubble-user: #15161a;
+  --bubble-user-text: #f2efe9;
+  --radius: 16px;
+  --font-display: 'Bebas Neue', 'Space Grotesk', sans-serif;
+  --font-head: 'Space Grotesk', sans-serif;
+  --font-body: 'Inter', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  height: 100%; margin: 0;
+  background: var(--paper); color: var(--ink);
+  font-family: var(--font-body);
+}
+#app { display: grid; grid-template-columns: 268px 1fr 300px; height: 100vh; overflow: hidden; }
+#app > * { min-height: 0; } /* grid items don't shrink below content by default — this forces them to respect the 100vh row */
+
+/* halftone texture strip, used sparingly */
+.halftone {
+  background-image: radial-gradient(var(--ink) 0.6px, transparent 0.6px);
+  background-size: 6px 6px;
+  opacity: 0.08;
+}
+</style>
+
+<style>
+/* ═══ SIDEBAR ═══ */
+#sidebar {
+  background: var(--paper-raised);
+  border-right: 2px solid var(--line);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+.sb-brand {
+  display: flex; align-items: center; gap: 8px;
+  padding: 18px 16px 14px;
+  font-family: var(--font-head); font-weight: 700; font-size: 15px;
+  letter-spacing: 0.02em;
+}
+.sb-brand .mark {
+  width: 26px; height: 26px; border: 2px solid var(--line); border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; font-size: 13px;
+  font-family: var(--font-display); flex-shrink: 0;
+}
+.sb-brand .tag {
+  margin-left: auto; font-family: var(--font-mono); font-size: 10px;
+  color: var(--ink-faint); border: 1px solid var(--hair); border-radius: 4px; padding: 2px 6px;
+}
+
+.new-chat-btn {
+  margin: 4px 14px 14px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--ink); color: var(--paper-raised);
+  border: 2px solid var(--line); border-radius: 10px;
+  padding: 10px 12px; font-family: var(--font-head); font-weight: 600; font-size: 13.5px;
+  cursor: pointer; letter-spacing: 0.01em;
+}
+.new-chat-btn:hover { background: #2a2c33; }
+.new-chat-btn:active { transform: translateY(1px); }
+
+#history-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; }
+.hist-group-label {
+  font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em;
+  color: var(--ink-faint); padding: 12px 8px 6px;
+}
+.hist-item {
+  padding: 9px 10px; cursor: pointer; border-radius: 9px; margin: 0 0 2px;
+  border: 1px solid transparent;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+.hist-item:hover { background: var(--paper); }
+.hist-item.active { background: var(--paper); border-color: var(--hair); }
+.hist-item-main { min-width: 0; flex: 1; }
+.hist-item .hi-title {
+  font-size: 13px; font-weight: 500; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hist-item .hi-time { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-faint); margin-top: 2px; }
+.hist-item-delete {
+  opacity: 0; background: transparent; border: none; color: var(--ink-faint);
+  cursor: pointer; font-size: 12px; padding: 2px 5px; flex-shrink: 0;
+}
+.hist-item:hover .hist-item-delete { opacity: 1; }
+.hist-item-delete:hover { color: var(--stamp); }
+
+.sb-footer {
+  border-top: 2px solid var(--line);
+  padding: 10px 14px; display: flex; align-items: center; gap: 9px;
+  font-size: 13px; font-weight: 500;
+}
+.sb-avatar {
+  width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line);
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-size: 11px; font-weight: 600; flex-shrink: 0;
+  background: var(--paper);
+}
+.sb-status { margin-left: auto; display: flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 10px; color: var(--ink-faint); }
+.dot-live { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+</style>
+
+<style>
+/* ═══ MAIN ═══ */
+#main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--paper); }
+
+#topbar {
+  height: 56px; flex-shrink: 0; border-bottom: 2px solid var(--line);
+  display: flex; align-items: center; gap: 10px; padding: 0 20px;
+  background: var(--paper-raised);
+}
+.tb-crumb { display: flex; align-items: center; gap: 8px; font-family: var(--font-head); font-weight: 600; font-size: 14.5px; min-width: 0; }
+.tb-crumb .chev { color: var(--ink-faint); font-size: 15px; }
+.tb-crumb .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
+.tb-icon-btn {
+  width: 30px; height: 30px; border: 1px solid var(--hair); border-radius: 8px;
+  background: var(--paper-raised); color: var(--ink-soft); cursor: pointer;
+  display: flex; align-items: center; justify-content: center; font-size: 13px;
+  flex-shrink: 0;
+}
+.tb-icon-btn:hover { background: var(--paper); }
+.tb-icon-btn.starred { color: var(--stamp); border-color: var(--stamp); }
+.tb-spacer { margin-left: auto; }
+
+#scroll-area { flex: 1; min-height: 0; overflow-y: auto; scroll-behavior: smooth; }
+#messages { max-width: 720px; margin: 0 auto; padding: 28px 20px 150px; display: flex; flex-direction: column; gap: 26px; }
+
+/* empty state */
+#empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px 24px; gap: 22px; }
+.greet-wrap { position: relative; text-align: center; }
+.greet-headline {
+  font-family: var(--font-display); font-size: 52px; line-height: 0.95; letter-spacing: 0.01em;
+}
+.greet-sub { font-family: var(--font-body); font-size: 14.5px; color: var(--ink-soft); margin-top: 8px; }
+
+.chip-grid { display: grid; grid-template-columns: repeat(2, minmax(180px,1fr)); gap: 12px; max-width: 520px; }
+.chip-card {
+  border: 2px solid var(--line); border-radius: 14px; background: var(--paper-raised);
+  padding: 14px 16px; text-align: left; cursor: pointer;
+}
+.chip-card:hover { background: var(--paper); }
+.chip-card .cc-icon { font-size: 17px; margin-bottom: 6px; display: block; }
+.chip-card .cc-title { font-family: var(--font-head); font-weight: 600; font-size: 13.5px; }
+.chip-card .cc-sub { font-size: 11.5px; color: var(--ink-faint); margin-top: 2px; }
+
+/* messages */
+.msg-row { display: flex; gap: 12px; align-items: flex-start; }
+.msg-row.user { justify-content: flex-end; }
+.avatar {
+  width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+  background: var(--paper-raised); color: var(--ink);
+}
+.bubble-wrap { max-width: 88%; display: flex; flex-direction: column; gap: 10px; }
+.msg-row.user .bubble {
+  background: var(--bubble-user); color: var(--bubble-user-text);
+  padding: 11px 16px; border-radius: var(--radius); border: 2px solid var(--line);
+}
+.msg-row.assistant .bubble {
+  background: var(--paper-raised); border: 2px solid var(--line);
+  padding: 12px 16px; border-radius: var(--radius);
+}
+.bubble { font-size: 14.5px; line-height: 1.65; white-space: pre-wrap; word-wrap: break-word; }
+.bubble p { margin: 0 0 10px; } .bubble p:last-child { margin-bottom: 0; }
+.bubble strong { color: inherit; }
+.bubble code { background: rgba(0,0,0,0.08); padding: 1px 6px; border-radius: 5px; font-family: var(--font-mono); font-size: 12.5px; }
+.msg-row.user .bubble code { background: rgba(255,255,255,0.15); }
+
+.cursor { display: inline-block; width: 2px; height: 1em; background: currentColor; vertical-align: text-bottom; animation: blink .7s step-end infinite; margin-left: 1px; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* ticket card = stamped ink card */
+.ticket-card { border: 2px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 9px; background: var(--paper-raised); }
+.tc-header { display: flex; align-items: center; gap: 8px; font-family: var(--font-head); font-weight: 700; font-size: 13.5px; }
+.tc-row { display: flex; gap: 8px; align-items: center; font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-soft); flex-wrap: wrap; }
+.tc-row b { color: var(--ink); font-weight: 600; }
+.tc-actions { display: flex; gap: 8px; margin-top: 2px; }
+.tc-btn { padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; font-family: var(--font-head);
+  border: 2px solid var(--line); background: var(--paper-raised); color: var(--ink); cursor: pointer; }
+.tc-btn:hover { background: var(--paper); }
+.tc-btn.primary { background: var(--ink); border-color: var(--ink); color: var(--paper-raised); }
+
+/* stamp badge — the signature element */
+.stamp {
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-weight: 700; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em;
+  padding: 3px 9px; border-radius: 20px; border: 1.5px solid currentColor;
+  transform: rotate(-2deg);
+}
+.stamp.pending  { color: var(--warn); background: var(--warn-soft); }
+.stamp.approved { color: var(--ok); background: var(--ok-soft); }
+.stamp.rejected { color: var(--stamp); background: var(--stamp-soft); }
+.stamp.high, .stamp.critical { color: var(--stamp); background: var(--stamp-soft); }
+.stamp.medium   { color: var(--warn); background: var(--warn-soft); }
+.stamp.low      { color: var(--ok); background: var(--ok-soft); }
+
+.typing-dots { display: flex; gap: 4px; padding: 4px 0; }
+.typing-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-faint); animation: bounce 1.2s infinite ease-in-out; }
+.typing-dots span:nth-child(2) { animation-delay: .15s; }
+.typing-dots span:nth-child(3) { animation-delay: .3s; }
+@keyframes bounce { 0%,60%,100% { transform: translateY(0); opacity: .4; } 30% { transform: translateY(-4px); opacity: 1; } }
+.error-text { color: var(--stamp); font-size: 12.5px; margin-top: 4px; }
+
+/* composer */
+#composer-area { flex-shrink: 0; position: sticky; bottom: 0; z-index: 5; padding: 14px 20px 22px; background: linear-gradient(to top, var(--paper) 55%, transparent); }
+#composer {
+  max-width: 720px; margin: 0 auto; background: var(--paper-raised);
+  border: 2px solid var(--line); border-radius: 24px; padding: 8px 10px 8px 8px;
+  display: flex; align-items: flex-end; gap: 6px;
+}
+.composer-icon-btn {
+  width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--hair); background: transparent;
+  color: var(--ink-soft); cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 15px;
+}
+.composer-icon-btn:hover { background: var(--paper); }
+#composer textarea {
+  flex: 1; background: transparent; border: none; outline: none; resize: none;
+  color: var(--ink); font-size: 14.5px; font-family: var(--font-body);
+  line-height: 1.5; max-height: 200px; padding: 8px 4px;
+}
+#composer textarea::placeholder { color: var(--ink-faint); }
+.model-tag { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-faint); padding: 0 4px; white-space: nowrap; }
+#send-btn {
+  width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line);
+  background: var(--ink); color: var(--paper-raised); flex-shrink: 0;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+#send-btn:disabled { background: var(--hair); border-color: var(--hair); color: #fff; cursor: not-allowed; }
+.disclaimer { text-align: center; font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-faint); padding-top: 9px; }
+</style>
+
+<style>
+/* ═══ RIGHT PANEL ═══ */
+#rightpanel { background: var(--paper-raised); border-left: 2px solid var(--line); overflow-y: auto; padding: 16px 14px 24px; display: flex; flex-direction: column; gap: 14px; }
+
+.rp-card {
+  border: 2px solid var(--line); border-radius: 14px; background: var(--paper-raised);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+  overflow: hidden;
+}
+.rp-card-head {
+  display: flex; align-items: center; gap: 7px;
+  padding: 10px 14px; border-bottom: 1.5px solid var(--line);
+  font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
+}
+.rp-card-head .rp-icon { font-size: 12px; }
+.rp-card-head .rp-view-all { margin-left: auto; font-size: 10px; color: var(--ink-soft); cursor: pointer; text-transform: none; letter-spacing: 0; }
+.rp-card-head .rp-view-all:hover { color: var(--ink); text-decoration: underline; }
+.rp-card-body { padding: 12px 14px; }
+
+.rp-empty { font-size: 12px; color: var(--ink-faint); padding: 6px 0; }
+
+/* active chat card */
+.rp-chat-title { font-family: var(--font-head); font-weight: 700; font-size: 14px; margin-bottom: 3px; }
+.rp-chat-meta { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-faint); }
+
+/* ticket list rows */
+.rp-ticket-row { padding: 8px 0; border-bottom: 1px solid var(--hair); cursor: pointer; }
+.rp-ticket-row:last-child { border-bottom: none; }
+.rp-ticket-row .rt-title { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-ticket-row .rt-meta { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.rt-meta .rt-time { margin-left: auto; font-family: var(--font-mono); font-size: 10px; color: var(--ink-faint); }
+
+/* activity */
+.rp-activity-row { display: flex; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--hair); align-items: flex-start; }
+.rp-activity-row:last-child { border-bottom: none; }
+.ra-icon { font-size: 12px; margin-top: 1px; }
+.ra-text { font-size: 12px; line-height: 1.4; }
+.ra-time { font-family: var(--font-mono); font-size: 10px; color: var(--ink-faint); margin-top: 2px; }
+
+/* usage gauge */
+.gauge-row { display: flex; align-items: center; gap: 14px; }
+.gauge-stats { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; }
+.gauge-stats .gs-row { display: flex; justify-content: space-between; gap: 10px; }
+.gauge-stats .gs-label { color: var(--ink-faint); }
+.gauge-stats .gs-val { font-family: var(--font-mono); font-weight: 600; }
+.gauge-pct { font-family: var(--font-display); font-size: 22px; }
+.gauge-pct-label { font-family: var(--font-mono); font-size: 9px; color: var(--ink-faint); text-align: center; margin-top: -4px; }
+
+/* ticket detail (inline swap) */
+.rp-back { font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); cursor: pointer; margin-bottom: 10px; display: inline-block; }
+.rp-back:hover { color: var(--ink); }
+.sp-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.sp-label { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-faint); }
+.sp-value { font-size: 13px; color: var(--ink); }
+.sp-ai-box { background: var(--paper); border-radius: 10px; padding: 10px; font-size: 12px; line-height: 1.6; color: var(--ink-soft); border: 1px solid var(--hair); }
+.sp-divider { height: 1px; background: var(--hair); margin: 10px 0; }
+
+#rightpanel::-webkit-scrollbar, #history-list::-webkit-scrollbar, #scroll-area::-webkit-scrollbar { width: 6px; }
+#rightpanel::-webkit-scrollbar-thumb, #history-list::-webkit-scrollbar-thumb, #scroll-area::-webkit-scrollbar-thumb { background: var(--hair); border-radius: 4px; }
+
+@media (max-width: 1050px) { #rightpanel { display: none; } }
+@media (max-width: 780px)  { #sidebar { display: none; } #app { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <aside id="sidebar">
+    <div class="sb-brand">
+      <span class="mark">*</span> Support Desk
+      <span class="tag">AI</span>
+    </div>
+    <button class="new-chat-btn" onclick="startNewChat()">+ New chat</button>
+    <div id="history-list"></div>
+    <div class="sb-footer">
+      <div class="sb-avatar">U</div>
+      <div>You</div>
+      <div class="sb-status"><span class="dot-live"></span>online</div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <div id="topbar">
+      <div class="tb-crumb">
+        <span id="tb-title" class="title">New chat</span>
+      </div>
+      <div class="tb-spacer"></div>
+      <button class="tb-icon-btn" id="star-btn" onclick="toggleStar()" title="Star this chat">★</button>
+      <button class="tb-icon-btn" onclick="openTicketsList()" title="Tickets">🎫</button>
+    </div>
+
+    <div id="scroll-area">
+      <div id="empty-state">
+        <div class="greet-wrap">
+          <div class="greet-headline" id="greet-headline">Good day.</div>
+          <div class="greet-sub">How can I help today?</div>
+        </div>
+        <div class="chip-grid">
+          <div class="chip-card" onclick="fillAndSend('I need to report a bug in the login page')">
+            <span class="cc-icon">🐛</span>
+            <div class="cc-title">Report a bug</div>
+            <div class="cc-sub">Something's broken</div>
+          </div>
+          <div class="chip-card" onclick="fillAndSend('Request a new feature: dark mode')">
+            <span class="cc-icon">✨</span>
+            <div class="cc-title">Feature request</div>
+            <div class="cc-sub">Suggest an idea</div>
+          </div>
+          <div class="chip-card" onclick="fillAndSend('My account is locked, I cannot log in')">
+            <span class="cc-icon">🔑</span>
+            <div class="cc-title">Account issue</div>
+            <div class="cc-sub">Access &amp; login help</div>
+          </div>
+          <div class="chip-card" onclick="fillAndSend('Check status of ticket #1')">
+            <span class="cc-icon">📋</span>
+            <div class="cc-title">Check ticket</div>
+            <div class="cc-sub">Track existing request</div>
+          </div>
+        </div>
+      </div>
+      <div id="messages" style="display:none;"></div>
+    </div>
+
+    <div id="composer-area">
+      <div id="composer">
+        <button class="composer-icon-btn" title="Attach (not wired up)">+</button>
+        <textarea id="input" placeholder="Message…" rows="1" onkeydown="handleKeydown(event)" oninput="autoGrow(this)"></textarea>
+        <span class="model-tag">gpt-3.5</span>
+        <button id="send-btn" onclick="sendMessage()" aria-label="Send">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+            <path d="M12 19V5M12 5L6 11M12 5L18 11" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="disclaimer">Responses may be inaccurate · Tickets are filed in Jira automatically</div>
+    </div>
+  </main>
+
+  <aside id="rightpanel">
+    <div class="rp-card" id="rp-tickets-card">
+      <div class="rp-card-head"><span class="rp-icon">🎫</span> Tickets <span class="rp-view-all" onclick="openTicketsList()">view all →</span></div>
+      <div class="rp-card-body" id="rp-tickets-body">
+        <div class="rp-empty">No tickets yet.</div>
+      </div>
+    </div>
+
+    <div class="rp-card">
+      <div class="rp-card-head"><span class="rp-icon">📊</span> Ticket stats</div>
+      <div class="rp-card-body" id="rp-usage-body">
+        <div class="rp-empty">No data yet.</div>
+      </div>
+    </div>
+  </aside>
+
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  CONFIG
+// ════════════════════════════════════════════════════════
+const API_BASE = "http://127.0.0.1:8000";
+const STREAM_URL   = `${API_BASE}/chat/stream`;
+const HISTORY_URL  = `${API_BASE}/chat/history?limit=200`;
+const TICKET_URL   = (id) => `${API_BASE}/ticket/${id}`;
+const TICKETS_URL  = `${API_BASE}/ticket?limit=30`;
+const REFRESH_URL  = (id) => `${API_BASE}/ticket/${id}/refresh`;
+
+// ════════════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════════════
+let isStreaming = false;
+
+function makeSessionId() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'sess_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
+}
+
+// ── localStorage helpers ────────────────────────────────
+const LS_KEY = 'ai_chat_sessions';
+
+function loadAllSessions() {
+  try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}'); }
+  catch { return {}; }
+}
+
+function saveAllSessions(data) {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch {}
+}
+
+function saveCurrentSession() {
+  if (!currentConversation.length) return;
+  const all = loadAllSessions();
+  all[currentSessionId] = {
+    session_id:    currentSessionId,
+    title:         sessionTitle || currentConversation.find(t => t.role === 'user')?.content?.slice(0, 60) || 'New chat',
+    turns:         sessionTurns,        // [{user_message, ai_response, ticket_id, jira_ticket_id, created_at}]
+    lastActivity:  new Date().toISOString(),
+    starred:       starredChats.has(currentSessionId),
+  };
+  saveAllSessions(all);
+}
+
+let currentSessionId   = makeSessionId();
+let sessionTitle       = '';         // derived from first user message
+let sessionTurns       = [];         // [{user_message, ai_response, ticket_id, jira_ticket_id, created_at}]
+let currentConversation = [];        // [{role, content}] for streaming context (same data, different shape)
+let allTickets = [];
+let starredChats = new Set();
+
+const messagesEl  = document.getElementById('messages');
+const emptyState  = document.getElementById('empty-state');
+const scrollArea  = document.getElementById('scroll-area');
+const inputEl     = document.getElementById('input');
+const sendBtn     = document.getElementById('send-btn');
+
+// ════════════════════════════════════════════════════════
+//  UTILS
+// ════════════════════════════════════════════════════════
+function autoGrow(el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 200) + 'px'; }
+function handleKeydown(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }
+function escapeHtml(str = '') { const d = document.createElement('div'); d.textContent = str; return d.innerHTML; }
+
+function renderMarkdown(raw = '') {
+  const cleaned = raw
+    .replace(/^Ticket ID:.*$/m, '').replace(/^Jira Ticket:.*$/m, '')
+    .replace(/^Status:.*$/m, '').replace(/^You can check your ticket.*$/m, '').trim();
+  return escapeHtml(cleaned)
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .split(/\n\n+/).map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+}
+
+function relativeTime(iso) {
+  const diff = Date.now() - new Date(iso).getTime();
+  const m = Math.floor(diff / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+function dayLabel(iso) {
+  const d = new Date(iso), now = new Date();
+  const startOf = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diffDays = Math.round((startOf(now) - startOf(d)) / 86400000);
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays < 7) return 'This week';
+  return 'Earlier';
+}
+
+function scrollToBottom() { scrollArea.scrollTop = scrollArea.scrollHeight; }
+function setSending(v) { isStreaming = v; sendBtn.disabled = v; inputEl.disabled = v; }
+function showMessages() { if (messagesEl.style.display === 'none') { messagesEl.style.display = 'flex'; emptyState.style.display = 'none'; } }
+function fillAndSend(text) { inputEl.value = text; autoGrow(inputEl); sendMessage(); }
+
+function setGreeting() {
+  const h = new Date().getHours();
+  const word = h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.';
+  document.getElementById('greet-headline').textContent = word;
+}
+
+function logActivity(icon, text) {
+  // no-op — activity log removed for simplicity
+}
+</script>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  MESSAGE RENDERING
+// ════════════════════════════════════════════════════════
+function addUserMessage(text) {
+  showMessages();
+  const row = document.createElement('div');
+  row.className = 'msg-row user';
+  row.innerHTML = `<div class="bubble-wrap"><div class="bubble">${renderMarkdown(text)}</div></div>`;
+  messagesEl.appendChild(row);
+  scrollToBottom();
+}
+
+function addAssistantPlaceholder() {
+  showMessages();
+  const row = document.createElement('div');
+  row.className = 'msg-row assistant';
+  row.innerHTML = `
+    <div class="avatar">AI</div>
+    <div class="bubble-wrap"><div class="bubble"><span class="cursor"></span></div></div>`;
+  messagesEl.appendChild(row);
+  scrollToBottom();
+  return { bubbleEl: row.querySelector('.bubble'), wrapEl: row.querySelector('.bubble-wrap'), rowEl: row };
+}
+
+function appendToken(bubbleEl, token) {
+  const cursor = bubbleEl.querySelector('.cursor');
+  if (cursor) cursor.remove();
+  bubbleEl.appendChild(document.createTextNode(token));
+  bubbleEl.appendChild(Object.assign(document.createElement('span'), { className: 'cursor' }));
+  scrollToBottom();
+}
+
+function finaliseAssistantBubble(bubbleEl, fullText) { bubbleEl.innerHTML = renderMarkdown(fullText); }
+
+function appendTicketCard(wrapEl, t) {
+  const sc = (t.status || 'pending').toLowerCase();
+  const pc = (t.priority || 'medium').toLowerCase();
+  const card = document.createElement('div');
+  card.className = 'ticket-card';
+  card.innerHTML = `
+    <div class="tc-header">🎫 Ticket filed</div>
+    <div class="tc-row"><span>#${t.ticket_id}</span> · <b>${escapeHtml(t.jira_ticket_id)}</b></div>
+    <div class="tc-row">
+      <span class="stamp ${sc}">${sc}</span>
+      <span class="stamp ${pc}">${pc}</span>
+    </div>
+    <div class="tc-actions">
+      <button class="tc-btn primary" onclick="viewTicket(${t.ticket_id})">Check status</button>
+      <button class="tc-btn" onclick="refreshAndView(${t.ticket_id})">↻ Refresh</button>
+    </div>`;
+  wrapEl.appendChild(card);
+  scrollToBottom();
+}
+</script>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  STREAMING SEND
+// ════════════════════════════════════════════════════════
+async function sendMessage() {
+  const text = inputEl.value.trim();
+  if (!text || isStreaming) return;
+
+  inputEl.value = '';
+  autoGrow(inputEl);
+  setSending(true);
+
+  addUserMessage(text);
+  currentConversation.push({ role: 'user', content: text });
+  logActivity('💬', text.length > 40 ? text.slice(0, 40) + '…' : text);
+
+  // Auto-set title from first user message
+  if (!sessionTitle && sessionTurns.length === 0) {
+    sessionTitle = text.slice(0, 60);
+    document.getElementById('tb-title').textContent = sessionTitle;
+  }
+
+  const { bubbleEl, wrapEl } = addAssistantPlaceholder();
+  let fullText = '';
+  let ticketMeta = null;
+
+  try {
+    const res = await fetch(STREAM_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text }),
+    });
+    if (!res.ok) throw new Error(`Server error ${res.status}`);
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const frames = buffer.split('\n\n');
+      buffer = frames.pop();
+
+      for (const frame of frames) {
+        if (!frame.trim()) continue;
+        const lines = frame.split('\n');
+        let eventType = 'token', dataStr = '';
+        for (const line of lines) {
+          if (line.startsWith('event: ')) eventType = line.slice(7).trim();
+          if (line.startsWith('data: ')) dataStr = line.slice(6);
+        }
+        const data = dataStr.replace(/\\n/g, '\n');
+
+        if (eventType === 'token') {
+          fullText += data;
+          appendToken(bubbleEl, data);
+        } else if (eventType === 'ticket') {
+          finaliseAssistantBubble(bubbleEl, fullText);
+          const meta = JSON.parse(data);
+          ticketMeta = meta;
+          appendTicketCard(wrapEl, meta);
+          logActivity('🎫', `Ticket #${meta.ticket_id} filed`);
+          loadTickets();
+        } else if (eventType === 'error') {
+          finaliseAssistantBubble(bubbleEl, '');
+          bubbleEl.innerHTML = `<span style="color:var(--stamp)">${escapeHtml(data)}</span>`;
+        } else if (eventType === 'done') {
+          finaliseAssistantBubble(bubbleEl, fullText);
+          currentConversation.push({ role: 'assistant', content: fullText });
+        }
+      }
+    }
+
+    finaliseAssistantBubble(bubbleEl, fullText);
+    if (fullText && currentConversation[currentConversation.length - 1]?.content !== fullText) {
+      currentConversation.push({ role: 'assistant', content: fullText });
+    }
+
+    // Store this turn
+    sessionTurns.push({
+      user_message:     text,
+      ai_response:      fullText,
+      ticket_id:        ticketMeta?.ticket_id || null,
+      jira_ticket_id:   ticketMeta?.jira_ticket_id || null,
+      ticket_status:    ticketMeta?.status || null,
+      ticket_priority:  ticketMeta?.priority || null,
+      created_at:       new Date().toISOString(),
+    });
+    saveCurrentSession();
+    renderHistoryList();
+
+  } catch (err) {
+    finaliseAssistantBubble(bubbleEl, fullText || '');
+    if (!fullText) {
+      bubbleEl.innerHTML = `<span style="color:var(--stamp)">Could not reach the backend — is the server running?<br><small>${escapeHtml(err.message)}</small></span>`;
+    } else if (currentConversation[currentConversation.length - 1]?.content !== fullText) {
+      currentConversation.push({ role: 'assistant', content: fullText });
+    }
+    // Still save even if stream errored
+    sessionTurns.push({
+      user_message: text, ai_response: fullText, ticket_id: null,
+      jira_ticket_id: null, ticket_status: null, ticket_priority: null,
+      created_at: new Date().toISOString(),
+    });
+    saveCurrentSession();
+    renderHistoryList();
+  } finally {
+    setSending(false);
+    inputEl.focus();
+  }
+}
+
+function startNewChat() {
+  saveCurrentSession(); // persist the old session before resetting
+  currentSessionId = makeSessionId();
+  sessionTitle = '';
+  sessionTurns = [];
+  currentConversation = [];
+  messagesEl.innerHTML = '';
+  messagesEl.style.display = 'none';
+  emptyState.style.display = 'flex';
+  inputEl.value = '';
+  autoGrow(inputEl);
+  document.getElementById('tb-title').textContent = 'New chat';
+  document.getElementById('star-btn').classList.remove('starred');
+  renderHistoryList();
+  showDashboard();
+}
+
+function toggleStar() {
+  if (starredChats.has(currentSessionId)) starredChats.delete(currentSessionId);
+  else starredChats.add(currentSessionId);
+  document.getElementById('star-btn').classList.toggle('starred');
+  saveCurrentSession();
+  renderHistoryList();
+}
+</script>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  CHAT HISTORY (localStorage — per-session threads)
+// ════════════════════════════════════════════════════════
+function loadChatHistory() {
+  // No longer fetches from the backend — sessions are stored in localStorage.
+  // Called at init and after each turn to refresh the sidebar.
+  renderHistoryList();
+}
+
+function renderHistoryList() {
+  const listEl = document.getElementById('history-list');
+  const all = loadAllSessions();
+  const chats = Object.values(all).sort((a, b) => new Date(b.lastActivity) - new Date(a.lastActivity));
+
+  if (!chats.length) {
+    listEl.innerHTML = `<div class="rp-empty" style="padding:12px 8px">No conversations yet.</div>`;
+    return;
+  }
+
+  let lastLabel = null;
+  listEl.innerHTML = '';
+  chats.forEach(chat => {
+    const label = dayLabel(chat.lastActivity);
+    if (label !== lastLabel) {
+      const l = document.createElement('div');
+      l.className = 'hist-group-label';
+      l.textContent = label;
+      listEl.appendChild(l);
+      lastLabel = label;
+    }
+    const item = document.createElement('div');
+    item.className = 'hist-item' + (chat.session_id === currentSessionId ? ' active' : '');
+    item.onclick = () => loadSessionIntoView(chat.session_id);
+    const starred = chat.starred ? '★ ' : '';
+    item.innerHTML = `
+      <div class="hist-item-main">
+        <div class="hi-title">${starred}${escapeHtml(chat.title || 'New chat')}</div>
+        <div class="hi-time">${relativeTime(chat.lastActivity)}</div>
+      </div>
+      <button class="hist-item-delete" title="Delete">✕</button>`;
+    item.querySelector('.hist-item-delete').onclick = (e) => {
+      e.stopPropagation();
+      const all = loadAllSessions();
+      delete all[chat.session_id];
+      saveAllSessions(all);
+      if (chat.session_id === currentSessionId) startNewChat();
+      else renderHistoryList();
+    };
+    listEl.appendChild(item);
+  });
+}
+
+function loadSessionIntoView(sessionId) {
+  const all = loadAllSessions();
+  const chat = all[sessionId];
+  if (!chat) return;
+
+  // Save current before switching away
+  saveCurrentSession();
+
+  currentSessionId    = sessionId;
+  sessionTitle        = chat.title || '';
+  sessionTurns        = chat.turns || [];
+  starredChats[chat.starred ? 'add' : 'delete'](sessionId);
+
+  // Rebuild currentConversation from stored turns
+  currentConversation = [];
+  sessionTurns.forEach(t => {
+    currentConversation.push({ role: 'user',      content: t.user_message });
+    if (t.ai_response) currentConversation.push({ role: 'assistant', content: t.ai_response });
+  });
+
+  // Render turns in the chat view
+  messagesEl.innerHTML = '';
+  showMessages();
+  sessionTurns.forEach(turn => {
+    addUserMessage(turn.user_message);
+    const row = document.createElement('div');
+    row.className = 'msg-row assistant';
+    row.innerHTML = `
+      <div class="avatar">AI</div>
+      <div class="bubble-wrap"><div class="bubble">${renderMarkdown(turn.ai_response || '')}</div></div>`;
+    messagesEl.appendChild(row);
+    if (turn.ticket_id) {
+      appendTicketCard(row.querySelector('.bubble-wrap'), {
+        ticket_id:      turn.ticket_id,
+        jira_ticket_id: turn.jira_ticket_id || '…',
+        status:         turn.ticket_status   || 'pending',
+        priority:       turn.ticket_priority || 'medium',
+      });
+    }
+  });
+
+  document.getElementById('tb-title').textContent = chat.title || 'Chat';
+  document.getElementById('star-btn').classList.toggle('starred', !!chat.starred);
+  renderHistoryList();
+  showDashboard();
+  scrollToBottom();
+}
+</script>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  TICKETS — right panel + inline detail view
+// ════════════════════════════════════════════════════════
+let rightPanelMode = 'dashboard'; // 'dashboard' | 'tickets-list' | 'ticket-detail'
+
+async function loadTickets() {
+  try {
+    const res = await fetch(TICKETS_URL);
+    if (!res.ok) return;
+    allTickets = await res.json();
+  } catch (_) { allTickets = allTickets || []; }
+  renderTicketsCard();
+  renderUsageCard();
+}
+
+function renderTicketsCard() {
+  const el = document.getElementById('rp-tickets-body');
+  if (!allTickets.length) { el.innerHTML = `<div class="rp-empty">No tickets yet.</div>`; return; }
+  const top = [...allTickets].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 5);
+  el.innerHTML = '';
+  top.forEach(t => {
+    const sc = (t.status || '').toLowerCase();
+    const row = document.createElement('div');
+    row.className = 'rp-ticket-row';
+    row.onclick = () => viewTicket(t.ticket_id);
+    row.innerHTML = `
+      <div class="rt-title">${escapeHtml(t.title)}</div>
+      <div class="rt-meta"><span class="stamp ${sc}">${sc}</span><span class="rt-time">${relativeTime(t.created_at)}</span></div>`;
+    el.appendChild(row);
+  });
+}
+
+function renderUsageCard() {
+  const el = document.getElementById('rp-usage-body');
+  if (!allTickets.length) { el.innerHTML = `<div class="rp-empty">No data yet.</div>`; return; }
+  const total = allTickets.length;
+  const closed = allTickets.filter(t => ['approved', 'rejected'].includes((t.status || '').toLowerCase())).length;
+  const open = total - closed;
+  const pct = total ? Math.round((closed / total) * 100) : 0;
+  const r = 26, c = 2 * Math.PI * r;
+  const offset = c - (pct / 100) * c;
+
+  el.innerHTML = `
+    <div class="gauge-row">
+      <div style="position:relative;width:64px;height:64px;flex-shrink:0;">
+        <svg width="64" height="64" viewBox="0 0 64 64">
+          <circle cx="32" cy="32" r="${r}" fill="none" stroke="var(--hair)" stroke-width="6"/>
+          <circle cx="32" cy="32" r="${r}" fill="none" stroke="var(--ink)" stroke-width="6"
+            stroke-dasharray="${c}" stroke-dashoffset="${offset}" stroke-linecap="round" transform="rotate(-90 32 32)"/>
+        </svg>
+        <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;">
+          <span class="gauge-pct">${pct}%</span>
+        </div>
+      </div>
+      <div class="gauge-stats">
+        <div class="gs-row"><span class="gs-label">Open</span><span class="gs-val">${open}</span></div>
+        <div class="gs-row"><span class="gs-label">Resolved</span><span class="gs-val">${closed}</span></div>
+        <div class="gs-row"><span class="gs-label">Total</span><span class="gs-val">${total}</span></div>
+      </div>
+    </div>`;
+}
+
+function showDashboard() {
+  rightPanelMode = 'dashboard';
+  document.getElementById('rp-tickets-card').querySelector('.rp-card-head').innerHTML =
+    `<span class="rp-icon">🎫</span> Tickets <span class="rp-view-all" onclick="openTicketsList()">view all →</span>`;
+  renderTicketsCard();
+}
+
+function openTicketsList() {
+  rightPanelMode = 'tickets-list';
+  const head = document.getElementById('rp-tickets-card').querySelector('.rp-card-head');
+  head.innerHTML = `<span class="rp-icon">🎫</span> All tickets <span class="rp-view-all" onclick="showDashboard()">close ✕</span>`;
+  const el = document.getElementById('rp-tickets-body');
+  if (!allTickets.length) { el.innerHTML = `<div class="rp-empty">No tickets yet.</div>`; return; }
+  el.innerHTML = '';
+  [...allTickets].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).forEach(t => {
+    const sc = (t.status || '').toLowerCase();
+    const row = document.createElement('div');
+    row.className = 'rp-ticket-row';
+    row.onclick = () => viewTicket(t.ticket_id);
+    row.innerHTML = `
+      <div class="rt-title">${escapeHtml(t.title)}</div>
+      <div class="rt-meta"><span class="stamp ${sc}">${sc}</span><span class="rt-time">${relativeTime(t.created_at)}</span></div>`;
+    el.appendChild(row);
+  });
+  loadTickets();
+}
+
+async function viewTicket(ticketId) {
+  rightPanelMode = 'ticket-detail';
+  const head = document.getElementById('rp-tickets-card').querySelector('.rp-card-head');
+  head.innerHTML = `<span class="rp-icon">🎫</span> Ticket detail <span class="rp-view-all" onclick="showDashboard()">close ✕</span>`;
+  const el = document.getElementById('rp-tickets-body');
+  el.innerHTML = `<div class="typing-dots"><span></span><span></span><span></span></div>`;
+
+  try {
+    const res = await fetch(TICKET_URL(ticketId));
+    if (!res.ok) throw new Error(`Status ${res.status}`);
+    renderTicketDetail(await res.json());
+  } catch (err) {
+    el.innerHTML = `<div class="error-text">Failed to load ticket: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function renderTicketDetail(t) {
+  const sc = (t.status || '').toLowerCase();
+  const pc = (t.priority || '').toLowerCase();
+  const el = document.getElementById('rp-tickets-body');
+  el.innerHTML = `
+    <div class="sp-field">
+      <div class="sp-label">Ticket</div>
+      <div class="sp-value">#${t.ticket_id} · ${escapeHtml(t.jira_ticket_id)}</div>
+    </div>
+    <div class="sp-field">
+      <div class="sp-label">Title</div>
+      <div class="sp-value">${escapeHtml(t.title)}</div>
+    </div>
+    <div class="sp-field">
+      <div class="sp-label">Status &amp; priority</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <span class="stamp ${sc}">${sc}</span>
+        <span class="stamp ${pc}">${pc}</span>
+      </div>
+    </div>
+    <div class="sp-divider"></div>
+    <div class="sp-field">
+      <div class="sp-label">Description</div>
+      <div class="sp-value" style="font-size:12.5px;color:var(--ink-soft)">${escapeHtml(t.description)}</div>
+    </div>
+    <div class="sp-divider"></div>
+    <div class="sp-field">
+      <div class="sp-label">AI update</div>
+      <div class="sp-ai-box">${escapeHtml(t.ai_response)}</div>
+    </div>
+    <button class="tc-btn primary" style="width:100%" onclick="refreshAndView(${t.ticket_id})">↻ Refresh from Jira</button>
+    <div class="sp-field" style="margin-top:10px">
+      <div class="sp-label">Created</div>
+      <div class="sp-value" style="font-size:11.5px;color:var(--ink-faint)">${new Date(t.created_at).toLocaleString()}</div>
+    </div>`;
+}
+
+async function refreshAndView(ticketId) {
+  const el = document.getElementById('rp-tickets-body');
+  el.innerHTML = `<div class="typing-dots"><span></span><span></span><span></span></div>`;
+  try {
+    const res = await fetch(REFRESH_URL(ticketId), { method: 'PUT' });
+    if (!res.ok) throw new Error(`Status ${res.status}`);
+    await viewTicket(ticketId);
+    logActivity('↻', `Ticket #${ticketId} refreshed`);
+    loadTickets();
+  } catch (err) {
+    el.innerHTML = `<div class="error-text">Refresh failed: ${escapeHtml(err.message)}</div>`;
+  }
+}
+</script>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════════════
+setGreeting();
+renderHistoryList();   // restore sessions from localStorage
+loadTickets();
+</script>
+
+</body>
+</html>
